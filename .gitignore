@@ -1,0 +1,14 @@
+.gradle/
+build/
+.kotlin/
+.idea/
+*.iml
+local.properties
+.DS_Store
+.cxx/
+# Downloaded by scripts/fetch.sh (sherpa-onnx libraries, the Kokoro voice model)
+libs/
+models/
+# Local runtime config
+output-config.json
+samples/
