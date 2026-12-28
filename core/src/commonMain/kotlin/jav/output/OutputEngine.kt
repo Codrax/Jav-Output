@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
@@ -130,9 +131,12 @@ class OutputEngine(
     /** The host's [MusicControl] (null = other sound is left alone). */
     @Volatile var music: MusicControl? = null
     private var musicMode: String? = null
+    /** The host holds it too (owner: "it's hearing me a lot harder when I have music"): from the wake until the conversation ends. */
+    private val held = MutableStateFlow(false)
+    fun hold(on: Boolean) { held.value = on }
     init {
         scope.launch(Dispatchers.Default) {
-            speaking.collect { on ->
+            kotlinx.coroutines.flow.combine(speaking, held) { a, b -> a || b }.distinctUntilChanged().collect { on ->
                 val m = music ?: return@collect
                 runCatching {
                     if (on) { val mode = _config.value.music; if (mode != "none" && musicMode == null) { musicMode = mode; m.begin(mode) } }

@@ -41,7 +41,7 @@ object OutputHolder {
         val config = loadConfig(app)
         // The engine exists at once (silent until the model is ready), so the brain can connect right away.
         val e = OutputEngine(config, MissingTts("loading"), AudioTrackSink()) { Log.i(TAG, it) }
-        e.music = FocusMusic(app)
+        e.music = FocusMusic(app) { Log.i(TAG, it) }
         _engine.value = e
         server = OutputServer(e) { Log.i(TAG, it) }.also { runCatching { it.start(config.listenHost, config.listenPort) }.onFailure { Log.e(TAG, "port ${config.listenPort}: ${it.message}") } }
         scope.launch {
@@ -110,7 +110,7 @@ class AudioTrackSink : AudioSink {
  * (MAY_DUCK), "pause" = players pause and carry on after. Android has no way to mute another app on its own: the music
  * volume is Jav's volume too, so there's no "mute" here.
  */
-class FocusMusic(ctx: android.content.Context) : jav.output.MusicControl {
+class FocusMusic(ctx: android.content.Context, private val log: (String) -> Unit = {}) : jav.output.MusicControl {
     private val audio = ctx.getSystemService(android.media.AudioManager::class.java)
     private var request: android.media.AudioFocusRequest? = null
     override val modes get() = listOf("none", "lower", "pause")
@@ -125,12 +125,13 @@ class FocusMusic(ctx: android.content.Context) : jav.output.MusicControl {
             .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
             .setOnAudioFocusChangeListener { }
             .build()
-        audio.requestAudioFocus(r)
+        val res = audio.requestAudioFocus(r)
+        log("music $mode: audio focus ${when (res) { android.media.AudioManager.AUDIOFOCUS_REQUEST_GRANTED -> "granted"; android.media.AudioManager.AUDIOFOCUS_REQUEST_DELAYED -> "delayed"; else -> "refused" }}")
         request = r
     }
 
     @Synchronized override fun end() {
-        request?.let { audio.abandonAudioFocusRequest(it) }
+        request?.let { audio.abandonAudioFocusRequest(it); log("music back") }
         request = null
     }
 }
