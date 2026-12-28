@@ -127,5 +127,20 @@ class OutputEngine(
         } finally { maker.cancel() }
     }
 
-    fun close() { scope.launch { stop() }; tts.close(); sink.close() }
+    /** The host's [MusicControl] (null = other sound is left alone). */
+    @Volatile var music: MusicControl? = null
+    private var musicMode: String? = null
+    init {
+        scope.launch(Dispatchers.Default) {
+            speaking.collect { on ->
+                val m = music ?: return@collect
+                runCatching {
+                    if (on) { val mode = _config.value.music; if (mode != "none" && musicMode == null) { musicMode = mode; m.begin(mode) } }
+                    else if (musicMode != null) { musicMode = null; m.end() }
+                }.onFailure { log("music ${if (on) "lower" else "restore"} failed: ${it.message}") }
+            }
+        }
+    }
+
+    fun close() { scope.launch { stop() }; runCatching { if (musicMode != null) music?.end() }; tts.close(); sink.close() }
 }

@@ -43,6 +43,7 @@ fun main(args: Array<String>) = runBlocking {
     }
 
     val engine = OutputEngine(cfg, tts, JavaSoundSink()) { println(it) }
+    engine.music = jav.output.DesktopMusic { println(it) }
     opts["say"]?.let { text ->
         engine.say(text)
         engine.speaking.first { it }

@@ -41,6 +41,7 @@ object OutputHolder {
         val config = loadConfig(app)
         // The engine exists at once (silent until the model is ready), so the brain can connect right away.
         val e = OutputEngine(config, MissingTts("loading"), AudioTrackSink()) { Log.i(TAG, it) }
+        e.music = FocusMusic(app)
         _engine.value = e
         server = OutputServer(e) { Log.i(TAG, it) }.also { runCatching { it.start(config.listenHost, config.listenPort) }.onFailure { Log.e(TAG, "port ${config.listenPort}: ${it.message}") } }
         scope.launch {
@@ -88,7 +89,7 @@ class AudioTrackSink : AudioSink {
 
     override fun write(pcm: FloatArray, sampleRate: Int, volume: Float) {
         val t = trackFor(sampleRate)
-        val out = if (volume == 1f) pcm else FloatArray(pcm.size) { pcm[it] * volume }
+        val out = if (volume == 1f) pcm else FloatArray(pcm.size) { (pcm[it] * volume).coerceIn(-1f, 1f) }
         if (t.playState != AudioTrack.PLAYSTATE_PLAYING) t.play()
         t.write(out, 0, out.size, AudioTrack.WRITE_BLOCKING)
     }
@@ -102,4 +103,34 @@ class AudioTrackSink : AudioSink {
 
     override fun stop() { track?.let { it.pause(); it.flush() } }
     @Synchronized override fun close() { track?.release(); track = null }
+}
+
+/**
+ * Other sound while Jav talks (owner: none / lower / mute / pause), through audio focus: "lower" = the system ducks it
+ * (MAY_DUCK), "pause" = players pause and carry on after. Android has no way to mute another app on its own: the music
+ * volume is Jav's volume too, so there's no "mute" here.
+ */
+class FocusMusic(ctx: android.content.Context) : jav.output.MusicControl {
+    private val audio = ctx.getSystemService(android.media.AudioManager::class.java)
+    private var request: android.media.AudioFocusRequest? = null
+    override val modes get() = listOf("none", "lower", "pause")
+
+    @Synchronized override fun begin(mode: String) {
+        val gain = when (mode) {
+            "pause", "mute" -> android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT
+            "lower" -> android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK
+            else -> return
+        }
+        val r = android.media.AudioFocusRequest.Builder(gain)
+            .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+            .setOnAudioFocusChangeListener { }
+            .build()
+        audio.requestAudioFocus(r)
+        request = r
+    }
+
+    @Synchronized override fun end() {
+        request?.let { audio.abandonAudioFocusRequest(it) }
+        request = null
+    }
 }

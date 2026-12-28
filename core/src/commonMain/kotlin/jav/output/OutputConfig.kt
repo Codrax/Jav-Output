@@ -14,8 +14,11 @@ data class OutputConfig(
     val voice: String = "heart",
     /** 1.0 = Kokoro's normal pace; 0.8 slower … 1.3 faster. */
     val speed: Float = 1.0f,
-    /** 0..1, on top of the system volume. */
+    /** 0..1.5, on top of the system volume (owner: up to 150 %; above 1 the loud parts clip). */
     val volume: Float = 1.0f,
+    /** Other sound while Jav talks (owner: "none / lower volume / mute / pause when talking and music on"):
+     *  "none" | "lower" | "mute" | "pause" ([MusicControl]). */
+    val music: String = "lower",
     /** Off = Jav is silent (the answer still shows on screen). */
     val enabled: Boolean = true,
     /** 0 = auto (4: more doesn't help Kokoro, measured on the PC). */
